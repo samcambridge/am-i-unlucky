@@ -15,7 +15,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from endstep.replay import Replay, is_land  # noqa: E402
+from endstep.replay import Replay, is_land, game_result  # noqa: E402
 
 
 def snapshot(r, st):
@@ -42,21 +42,34 @@ def analyse(path):
     st = None
     for rec, st in r.walk():
         k = rec.get('k')
-        if st:
+        if st and k in ('key', 'diff'):
             pa = st.get('pendingAction') or {}
             if pa.get('contextType') == 'sideboard' and pa.get('message') == f'Sideboard for {ME}':
                 pool = [c['name'] for c in pa['cardOptions']]  # re-ordered at every sideboarding
-                if first_pool is None:
+                if first_pool is None and len(games) == 1:
                     first_pool = pool                          # first 60 = game 1 deck
         if k == 'action' and rec['action'].get('type') == 'SIDEBOARD_SUBMIT' and pool:
-            next_deck = [pool[i] for i in rec['action']['orderedCards']]
+            indexes = rec['action'].get('orderedCards') or []
+            if indexes and all(
+                    isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(pool) for i in indexes
+                    ) and len(set(indexes)) == len(indexes):
+                next_deck = [pool[i] for i in indexes]
+            else:
+                next_deck = None
+            pool = None
         if k != 'event':
             continue
         e = rec['event']; t = e['type']
         if t == 'GAME_STARTED':
-            g = dict(n=len(games) + 1, on_play=e['message'].startswith(f'Game started. {ME} goes'),
-                     mulls=0, kept=None, win=None, end_turn=None, turns=[], deck_idx=next_deck)
+            message = e.get('message') or ''
+            on_play = (True if message.startswith(f'Game started. {ME} goes')
+                       else False if message.startswith(f'Game started. {r.opponent} goes')
+                       else None)
+            g = dict(n=len(games) + 1, on_play=on_play, mulls=0, kept=None,
+                     win=None, result='unfinished', end_turn=None, turns=[], deck_idx=next_deck)
             games.append(g); owner = None
+            next_deck = None
+            pool = None
         elif g is None:
             continue
         elif t == 'MULLIGAN' and e.get('playerName') == ME and 'chose' in e['message']:
@@ -79,13 +92,19 @@ def analyse(path):
         elif t == 'LAND_PLAYED' and e.get('playerName') == ME and owner == ME and g['turns']:
             g['turns'][-1]['land_played'] = True
         elif t == 'GAME_OUTCOME':
-            g['win'] = e['message'] == f'Winner: {ME}'
+            g['result'], g['win'] = game_result(e, ME, r.opponent)
             g['end_turn'] = e.get('turnNumber')
             g['end_reason'] = e.get('endReason')
     for g in games:
         idx = g.pop('deck_idx')
-        if first_pool:
-            g['deck'] = list(idx) if idx else first_pool[:60]
+        if idx is not None:
+            g['deck'] = list(idx)
+            g['deck_source'] = 'sideboard_submit'
+        elif g['n'] == 1 and first_pool is not None and len(first_pool) == 75:
+            g['deck'] = first_pool[:60]
+            g['deck_source'] = 'inferred_first_60_of_75'
+        else:
+            g['deck_source'] = 'unknown'
     return games
 
 

@@ -13,7 +13,7 @@ import sys
 from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from endstep.replay import Replay  # noqa: E402
+from endstep.replay import Replay, game_result  # noqa: E402
 from games import replay_files  # noqa: E402
 
 
@@ -39,7 +39,7 @@ def analyse(path):
             n = e.get('cardName') or re.sub(r'^.*? (?:cast|played) ', '', e.get('message', '')).split(' targeting')[0].strip()
             g['cast'][n] += 1
         elif t == 'GAME_OUTCOME':
-            g['win'] = e['message'] == f'Winner: {r.me}'
+            g['result'], g['win'] = game_result(e, r.me, r.opponent)
             left = defaultdict(int)
             for c in (me or {}).get('hand') or []:
                 if c:

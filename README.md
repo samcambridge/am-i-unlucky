@@ -39,6 +39,34 @@ included** – you bring your own replays, and nothing leaves your computer.
 
 ---
 
+## Reliability baseline
+
+This fork adds regression tests using synthetic replay records (no private games).
+Run them locally:
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+Game records distinguish wins, losses, draws, unknown results and unfinished games.
+Only confirmed wins and losses contribute to win rates. A missing play/draw
+indicator is excluded from the play/draw split.
+
+Deck provenance is recorded separately as `deck_source`:
+- `sideboard_submit`: indexes resolved against the immediately preceding pool.
+- `inferred_first_60_of_75`: the original game-one assumption, explicitly labelled.
+- `unknown`: not enough evidence; the deck field is omitted.
+
+Never assume a later game's deck is the same as the previous one when the
+sideboard action is absent. A nonstandard-size sideboard pool is not silently
+truncated for the game-one inference.
+
+Win-rate tables now display Wilson 95% confidence intervals. Small samples,
+including 0–1 and 1–0 records, correctly show considerable uncertainty.
+
+Real-world validation against anonymized replay files is still needed; the
+synthetic fixtures do not establish full compatibility with Endstep versions.
+
 ## Quick start
 
 ```bash
@@ -212,7 +240,7 @@ Prints four tables, each with wins-losses, win rate and a 95% interval:
 - **Game length** – by the number of your turns (≤5, 6–8, 9–12, 13+)
 - **Play / draw**
 
-Example output (illustrative numbers):
+Example output (illustrative numbers; older display format):
 
 ```text
 695 finished games

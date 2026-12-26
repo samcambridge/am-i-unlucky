@@ -15,12 +15,23 @@ import math
 from collections import defaultdict
 
 
+def wilson_interval(wins, total, z=1.959963984540054):
+    """Wilson score interval for a binomial proportion, valid at 0 and 100%."""
+    if not 0 <= wins <= total or total <= 0:
+        raise ValueError('expected 0 <= wins <= total and total > 0')
+    p = wins / total
+    denom = 1 + z * z / total
+    center = (p + z * z / (2 * total)) / denom
+    half_width = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / denom
+    return max(0.0, center - half_width), min(1.0, center + half_width)
+
+
 def wr(rows):
     n = len(rows); w = sum(rows)
     if not n:
         return '   -'
-    se = 100 * math.sqrt(w / n * (1 - w / n) / n)
-    return f'{w:4d}-{n - w:<4d} {100 * w / n:5.1f}% (+-{1.96 * se:4.1f})'
+    low, high = wilson_interval(w, n)
+    return f'{w:4d}-{n - w:<4d} {100 * w / n:5.1f}% (95% CI {100 * low:.1f}–{100 * high:.1f}%)'
 
 
 def table(title, groups, order=None):
@@ -53,7 +64,7 @@ def main():
     a = ap.parse_args()
     G = [g for g in json.load(open(a.games_json)) if g.get('win') is not None]
     G = [g for g in G if all(c in (g.get('deck') or []) for c in a.deck_has)]
-    print(f'{len(G)} finished games')
+    print(f'{len(G)} decided games (draws, unfinished and unknown outcomes excluded)')
 
     kept = defaultdict(list)
     for g in G:
@@ -74,9 +85,9 @@ def main():
         length[order[0] if t <= 5 else order[1] if t <= 8 else order[2] if t <= 12 else order[3]].append(g['win'])
     table('Game length (your turns)', length, order)
 
-    table('Play / draw', {'play': [g['win'] for g in G if g['on_play']], 'draw': [g['win'] for g in G if not g['on_play']]},
+    table('Play / draw', {'play': [g['win'] for g in G if g.get('on_play') is True], 'draw': [g['win'] for g in G if g.get('on_play') is False]},
           ['play', 'draw'])
-    print('\n(+-x) = 95% interval. Differences smaller than that are probably noise.')
+    print('\n95% Wilson intervals quantify sampling uncertainty; overlapping intervals are not a formal comparison test.')
 
     if a.charts:
         import os

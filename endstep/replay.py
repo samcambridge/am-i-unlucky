@@ -106,3 +106,15 @@ class Replay:
 
 def is_land(card):
     return bool(card) and 'Land' in (card.get('types') or [])
+
+
+def game_result(event, me, opponent):
+    """Return a result label and boolean win without guessing about unknown outcomes."""
+    message = (event.get('message') or '').strip()
+    if message == f'Winner: {me}':
+        return 'win', True
+    if opponent != '?' and message == f'Winner: {opponent}':
+        return 'loss', False
+    if message.casefold() in {'draw', 'game drawn', 'game ended in a draw', 'winner: draw'}:
+        return 'draw', None
+    return 'unknown', None
