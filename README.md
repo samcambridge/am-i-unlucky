@@ -279,34 +279,27 @@ Options:
 python scripts/luck.py REPLAY_DIR
 ```
 
-Two checks against pure probability (the hypergeometric distribution):
+The opening-hand check compares the number of lands in each first seven-card
+hand against its hypergeometric expectation. Decks with unclassified card types
+are skipped, not assumed to contain spells.
 
-1. **Opening hands.** For every game, the number of lands in your first 7
-   cards, grouped by how many lands your deck has, next to the number you
-   should expect.
-2. **Draws after keeping.** In games where you kept 7, the lands you drew up
-   to your 5th turn vs the expected number, in standard deviations (SD).
+Post-keep draw luck is deliberately not estimated in this fork yet. Counting
+cards removed from the library as draws inflates the estimate when a player
+fetches, tutors or mills. Validated draw-event extraction is required before
+reintroducing the statistic.
 
-Example (illustrative):
-
-```text
-16-land deck: 627 hands
-  0 lands:   48   expected   62.2
-  1 lands:  195   expected  183.4
-  2 lands:  210   expected  211.6
-  3 lands:  123   expected  123.4
-  4 lands:   44   expected   39.1
-  5+ lands:   7   expected    7.3
-
-Lands drawn after keeping 7 (to your 5th turn, 397 games): 578 vs 570.5 expected (+0.39 SD)
+```bash
+python scripts/luck.py REPLAY_DIR --library-delta
 ```
 
-Anything within about ±2 SD is normal variance. In my case it was +0.39 SD –
-the shuffler was fine, my memory of "always flooding" was not.
+The optional report shows descriptive net library depletion and visible-land
+change through the fifth own turn, but **does not** label these as actual draws
+or compare them to a random-draw distribution.
 
-Notes: the opening hand is the first 7 cards of every game, including hands
-you then mulliganed. A land is anything with the type Land, so modal or
-double-faced cards count by the face shown.
+Notes: the opening hand includes hands you then mulliganed when recorded.
+A land is classified by its observed card type; an unclassified name is
+excluded from opening-hand probability estimates.
+
 
 ### card_usage.py – drawn, cast, stuck in hand
 
