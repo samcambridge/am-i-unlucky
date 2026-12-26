@@ -70,7 +70,7 @@ synthetic fixtures do not establish full compatibility with Endstep versions.
 ## Quick start
 
 ```bash
-git clone https://github.com/mszymalski/am-i-unlucky.git
+git clone --branch reliability-baseline https://github.com/samcambridge/am-i-unlucky.git
 cd am-i-unlucky
 
 # put your downloaded replays in a folder, e.g. replays/
@@ -133,7 +133,7 @@ in log lines where Endstep capitalises the nick).
 What the log contains:
 
 - mulligans and the exact hand you kept (`[MULLIGAN]`, `[KEEP_HAND]`)
-- your exact 60-card deck for every game after sideboarding (`[MY DECK FOR GAME n]`)
+- your recorded deck after a valid sideboard submission (`[MY DECK FOR GAME n]`), or an explicit unknown label if missing or invalid
 - at the start of every main phase 1: life totals, your hand, hand/library/graveyard
   sizes, and both boards (creatures with power/toughness, tapped, summoning sick,
   counters; lands and how many are untapped; other permanents)

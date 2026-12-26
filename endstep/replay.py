@@ -118,3 +118,46 @@ def game_result(event, me, opponent):
     if message.casefold() in {'draw', 'game drawn', 'game ended in a draw', 'winner: draw'}:
         return 'draw', None
     return 'unknown', None
+
+
+class SideboardDecks:
+    """Resolve sideboard submissions against fresh, player-specific card options."""
+
+    def __init__(self, player):
+        self.player = player
+        self.pool = None
+        self.first_pool = None
+        self.next_deck = None
+        self.games_started = 0
+        self.previous_pending = None
+
+    def observe(self, record, state):
+        kind = record.get('k')
+        if kind in ('key', 'diff'):
+            pending = (state or {}).get('pendingAction') or {}
+            fresh = kind == 'key' or pending != self.previous_pending
+            self.previous_pending = pending
+            if (fresh and pending.get('contextType') == 'sideboard'
+                    and pending.get('message') == f'Sideboard for {self.player}'):
+                options = pending.get('cardOptions') or []
+                names = [c.get('name') if isinstance(c, dict) else None for c in options]
+                self.pool = names if names and all(isinstance(n, str) and n for n in names) else None
+                if self.first_pool is None and self.games_started == 1:
+                    self.first_pool = self.pool
+        elif kind == 'action' and record['action'].get('type') == 'SIDEBOARD_SUBMIT':
+            indexes = record['action'].get('orderedCards')
+            pool = self.pool
+            self.next_deck = None
+            if (pool and isinstance(indexes, list) and indexes
+                    and all(isinstance(i, int) and not isinstance(i, bool)
+                            and 0 <= i < len(pool) for i in indexes)
+                    and len(set(indexes)) == len(indexes)):
+                self.next_deck = [pool[i] for i in indexes]
+            self.pool = None
+
+    def start_game(self):
+        """Consume the submitted deck once; never reuse it for a later game."""
+        self.games_started += 1
+        deck, self.next_deck = self.next_deck, None
+        self.pool = None
+        return deck

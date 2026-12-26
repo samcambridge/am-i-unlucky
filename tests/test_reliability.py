@@ -10,6 +10,7 @@ import unittest
 from endstep.replay import Replay, apply_patch, game_result
 from scripts.games import analyse
 from scripts.stats import wilson_interval
+from scripts.to_markdown import convert
 
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = {'format': 'endstep-replay', 'formatVersion': 1, 'seat': 0,
@@ -107,6 +108,39 @@ class ReplayTests(unittest.TestCase):
         g = analyse(self.write([start(), outcome('Tester'), pool(cards), submit([999]), start()]))
         self.assertEqual(g[1]['deck_source'], 'unknown')
         self.assertEqual(g[1]['result'], 'unfinished')
+
+    def test_markdown_and_game_table_agree_on_fresh_pool(self):
+        path = self.write([start(), outcome('Tester'), pool(['Mountain', 'Plains']),
+                           submit([0]), start(), outcome('Opponent'), submit([1]), start()])
+        rows = analyse(path)
+        markdown = convert(path)
+        self.assertEqual(rows[1]['deck'], ['Mountain'])
+        self.assertIn('[MY DECK FOR GAME 2] (1) 1 Mountain', markdown)
+        self.assertEqual(rows[2]['deck_source'], 'unknown')
+        self.assertIn('[MY DECK FOR GAME 3] unknown', markdown)
+        self.assertNotIn('1 Plains', markdown)
+
+    def test_markdown_invalid_sideboard_indices_never_crash_or_guess(self):
+        for indexes in ([2], [-1], [0, 0], [True], ['0'], None):
+            with self.subTest(indexes=indexes):
+                path = self.write([start(), outcome('Tester'), pool(['Mountain', 'Plains']),
+                                   submit(indexes), start()])
+                self.assertEqual(analyse(path)[1]['deck_source'], 'unknown')
+                self.assertIn('[MY DECK FOR GAME 2] unknown', convert(path))
+
+    def test_unrelated_diff_does_not_reopen_consumed_pool(self):
+        diff = {'k': 'diff', 'patch': {'o': {'life': {'s': 20}}}}
+        path = self.write([start(), outcome('Tester'), pool(['Mountain', 'Plains']),
+                           submit([0]), start(), diff, outcome('Opponent'), submit([1]), start()])
+        self.assertEqual(analyse(path)[2]['deck_source'], 'unknown')
+        self.assertIn('[MY DECK FOR GAME 3] unknown', convert(path))
+
+    def test_markdown_uses_new_pool_order_for_each_game(self):
+        path = self.write([start(), outcome('Tester'), pool(['Mountain', 'Plains']),
+                           submit([0]), start(), outcome('Opponent'),
+                           pool(['Plains', 'Mountain']), submit([0]), start()])
+        self.assertEqual(analyse(path)[2]['deck'], ['Plains'])
+        self.assertIn('[MY DECK FOR GAME 3] (1) 1 Plains', convert(path))
 
     def test_cli_json_and_stats_integration(self):
         self.write([start(), outcome('Tester'), start(), event('GAME_OUTCOME', 'Draw')])

@@ -14,7 +14,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from endstep.replay import Replay  # noqa: E402
+from endstep.replay import Replay, SideboardDecks  # noqa: E402
 
 SKIP = {'MANA_LOG', 'SPELL_REMOVED_FROM_STACK', 'SHUFFLE', 'TOKEN_CREATED', 'PRIORITY', 'HAND_SETTLED', 'CARD_ATTACHMENT'}
 MOVES = re.compile(r'Battlefield -> (Graveyard|Exile|Hand|Library)|Hand -> (Exile|Graveyard)|'
@@ -58,28 +58,33 @@ def convert(path):
             s = re.sub(pat, tag, s, flags=re.I)   # case-insensitive: some log lines capitalise the nick
         return s
     out = [f'# {r.header.get("formatId", "")} replay', 'ME = you, OPP = opponent. A state line is printed at the start of each main phase 1.']
-    game, pool, opp_cast = 0, None, {}
+    game, opp_cast = 0, {}
+    decks = SideboardDecks(r.me)
     for rec, st in r.walk():
         k = rec.get('k')
-        pa = (st or {}).get('pendingAction') or {}
-        if pa.get('contextType') == 'sideboard' and pa.get('message') == f'Sideboard for {r.me}':
-            pool = [c.get('name') for c in pa.get('cardOptions') or []]
+        decks.observe(rec, st)
         if k == 'action':
             a = rec['action']; me = r.player(st)
             if a.get('type') in ('MULLIGAN', 'KEEP_HAND') and me:
                 out.append(f"  [{a['type']}] hand: {', '.join(name(c) for c in me.get('hand') or [] if c)}")
-            if a.get('type') == 'SIDEBOARD_SUBMIT' and pool:
-                cnt = {}
-                for i in a.get('orderedCards', []):
-                    cnt[pool[i]] = cnt.get(pool[i], 0) + 1
-                out.append(f"  [MY DECK FOR GAME {game + 1}] ({sum(cnt.values())}) " +
-                           ', '.join(f'{v} {c}' for c, v in sorted(cnt.items())))
             continue
         if k != 'event':
             continue
         e = rec['event']; t = e.get('type'); msg = anon(e.get('message', ''))
         if t == 'GAME_STARTED':
-            game += 1; out.append(f'\n## GAME {game}: {msg}'); continue
+            game += 1
+            out.append(f'\n## GAME {game}: {msg}')
+            deck = decks.start_game()
+            if game > 1:
+                if deck is None:
+                    out.append(f'  [MY DECK FOR GAME {game}] unknown (no valid sideboard submission)')
+                else:
+                    cnt = {}
+                    for card in deck:
+                        cnt[card] = cnt.get(card, 0) + 1
+                    out.append(f"  [MY DECK FOR GAME {game}] ({sum(cnt.values())}) " +
+                               ', '.join(f'{v} {c}' for c, v in sorted(cnt.items())))
+            continue
         if t == 'TURN_BEGAN':
             out.append('\n### ' + msg); continue
         if t == 'TURN_PHASE':
