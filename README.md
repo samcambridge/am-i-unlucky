@@ -120,6 +120,43 @@ Tips:
 
 All scripts take `--help`.
 
+### Compare deck variants while testing
+
+Save each exact registered deck and sideboard once under a stable label (A, B,
+C, etc.), including changes to card quantities or sideboard-only changes. Keep
+these lists locally, for example in the ignored `variants/` folder. A normal
+match uses one build label, not a new label for every sideboard submission.
+
+For the simplest workflow, copy the exported replay into `replays/` as
+`B_012.esreplay` (build B, match 012). Then:
+
+```bash
+python scripts/games.py replays/ --build-prefix --numbered -o games.json
+python scripts/stats.py games.json --by-build
+```
+
+Alternatively, keep original file names and create a local `manifest.csv`:
+
+```csv
+replay,build,matchup
+A_001.esreplay,A,Spy
+B_002.esreplay,B,Mono-Blue Terror
+```
+
+```bash
+python scripts/games.py replays/ --manifest manifest.csv --numbered -o games.json
+python scripts/stats.py games.json --by-build
+```
+
+Build labels and optional archetypes are supplied by you; they are not inferred
+or verified against the actual deck recorded in a replay. Unlabelled replays
+remain separate. The report separates recorded and decided games, and breaks
+down labels by matchup, game number and play/draw. Keep opposing builds and
+play/draw distributions comparable; a handful of games can identify recurring
+problems but cannot establish a small win-rate advantage. Games within a match
+are related, so game-level confidence intervals are descriptive only. Do not
+commit real replays, manifest files, or deck lists.
+
 ### to_markdown.py – readable game logs
 
 ```bash

@@ -9,3 +9,7 @@ charts/
 __pycache__/
 *.pyc
 .DS_Store
+
+# Local variant tracking; never publish real player data or deck lists.
+variants/
+manifest.csv

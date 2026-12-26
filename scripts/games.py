@@ -9,9 +9,11 @@ lands and spells in hand, land drop made, untapped lands at end of turn).
 Your name is read from each replay's header, so it works for anyone's replays.
 """
 import argparse
+import csv
 import glob
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -98,15 +100,64 @@ def replay_files(folder):
     return sorted(f for p in pats for f in glob.glob(os.path.join(folder, p)))
 
 
+
+def load_manifest(path):
+    """Explicit match-level build labels; do not infer from submitted deck cards."""
+    with open(path, newline='', encoding='utf-8-sig') as handle:
+        reader = csv.DictReader(handle)
+        if not {'replay', 'build'} <= set(reader.fieldnames or []):
+            raise ValueError('manifest requires replay and build columns')
+        labels = {}
+        for row in reader:
+            replay = (row.get('replay') or '').strip()
+            build = (row.get('build') or '').strip()
+            if not replay or not build:
+                raise ValueError('manifest contains a missing replay or build')
+            if replay != os.path.basename(replay) or replay in labels:
+                raise ValueError(f'manifest contains a path or duplicate replay: {replay}')
+            labels[replay] = {'build': build, 'build_source': 'manifest',
+                              'matchup': (row.get('matchup') or '').strip() or None}
+        return labels
+
+
+def prefix_label(path):
+    """Read an opt-in build label from a filename such as B_012.esreplay."""
+    match = re.fullmatch(r'([A-Za-z0-9-]+)_([0-9]+)\.(esreplay|jsonl(?:\.gz)?)',
+                         os.path.basename(path))
+    return {'build': match[1], 'build_source': 'filename'} if match else {}
+
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('replay_dir')
     ap.add_argument('-o', '--out', default='games.json')
     ap.add_argument('--numbered', action='store_true',
                     help='store match_001, ... instead of the file name (file names may contain nicks)')
+    labels = ap.add_mutually_exclusive_group()
+    labels.add_argument('--build-prefix', action='store_true',
+                        help='read explicit build labels from names such as B_012.esreplay')
+    labels.add_argument('--manifest', help='CSV with replay,build and optional matchup columns')
     a = ap.parse_args()
+    try:
+        manifest = load_manifest(a.manifest) if a.manifest else {}
+    except (OSError, ValueError) as ex:
+        ap.error(str(ex))
     rows = []
-    for i, f in enumerate(replay_files(a.replay_dir), 1):
+    files = replay_files(a.replay_dir)
+    if a.manifest:
+        missing = set(manifest) - {os.path.basename(f) for f in files}
+        if missing:
+            ap.error('manifest references missing replay(s): ' + ', '.join(sorted(missing)))
+    if a.build_prefix:
+        named = [prefix_label(f) for f in files]
+        keys = [re.sub(r'\.(esreplay|jsonl(?:\.gz)?)$', '', os.path.basename(f))
+                for f, label in zip(files, named) if label]
+        if len(keys) != len(set(keys)):
+            ap.error('duplicate build-prefixed replay keys; keep only one copy of each match')
+    for i, f in enumerate(files, 1):
+        metadata = (manifest.get(os.path.basename(f), {}) if a.manifest
+                    else prefix_label(f) if a.build_prefix else {})
         try:
             gs = analyse(f)
         except Exception as ex:  # a broken/partial file should not stop the batch
@@ -114,6 +165,8 @@ def main():
             continue
         for g in gs:
             g['match'] = f'match_{i:03d}' if a.numbered else os.path.basename(f)
+            if a.manifest or a.build_prefix:
+                g.update(metadata or {'build': None, 'build_source': 'unknown'})
             rows.append(g)
     with open(a.out, 'w') as fh:
         json.dump(rows, fh, indent=1)

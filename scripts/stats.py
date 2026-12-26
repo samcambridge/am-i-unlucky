@@ -56,13 +56,53 @@ def bar_chart(path, title, labels, rows):
     print('chart ->', path)
 
 
+
+def build_table(rows):
+    """Descriptive build comparisons, preserving recorded vs decided sample size."""
+    groups = defaultdict(list)
+    for g in rows:
+        groups[(g.get('build') is None, g.get('build') or '')].append(g)
+    print('\nBuild comparison (labels supplied by tester, not verified deck identity)')
+    def summary(label, games):
+        decided = [g['win'] for g in games if g.get('win') is not None]
+        matches = len({g['match'] for g in games if g.get('match') is not None})
+        print(f'  {label}: {len(games)} recorded / {len(decided)} decided games, '
+              f'{matches} replay(s); {wr(decided)}')
+    for (unknown, build), games in sorted(groups.items()):
+        summary('Unlabelled' if unknown else build, games)
+        if unknown:
+            continue
+        matchups = defaultdict(list)
+        for g in games:
+            matchups[g.get('matchup') or 'Unlabelled matchup'].append(g)
+        for matchup, group in sorted(matchups.items()):
+            summary(f'  {matchup}', group)
+            for label, predicate in (
+                    ('Game 1', lambda g: g.get('n') == 1),
+                    ('Game 2+', lambda g: isinstance(g.get('n'), int) and g['n'] > 1),
+                    ('Play', lambda g: g.get('on_play') is True),
+                    ('Draw', lambda g: g.get('on_play') is False)):
+                bucket = [g for g in group if predicate(g)]
+                if bucket:
+                    summary(f'    {label}', bucket)
+    print('Game-level intervals assume independent observations; games within a match are related.')
+    print('Do not rank builds from pooled win rates unless matchup and play/draw mixes are comparable.')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('games_json')
     ap.add_argument('--charts')
     ap.add_argument('--deck-has', nargs='*', default=[])
+    ap.add_argument('--by-build', action='store_true', help='compare supplied build labels and matchups')
     a = ap.parse_args()
-    G = [g for g in json.load(open(a.games_json)) if g.get('win') is not None]
+    with open(a.games_json) as handle:
+        rows = json.load(handle)
+    if a.by_build:
+        if a.deck_has:
+            ap.error('--by-build cannot be combined with --deck-has; filtering a post-board deck would bias build comparisons')
+        build_table(rows)
+    G = [g for g in rows if g.get('win') is not None]
     G = [g for g in G if all(c in (g.get('deck') or []) for c in a.deck_has)]
     print(f'{len(G)} decided games (draws, unfinished and unknown outcomes excluded)')
 
